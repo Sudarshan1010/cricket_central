@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>Captain's Call - Cricket Captaincy Game</title>
+<meta name="description" content="Captain's Call - a cricket captaincy simulation game. Pick a ground, choose an international or IPL side, select your XI, then captain every over."/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<!-- ====== FIREBASE SETUP: replace these two values with your own project's details ======
+     1. Create a free project at https://console.firebase.google.com
+     2. Enable Authentication > Sign-in method > Email/Password
+     3. Enable Firestore Database
+     4. Project settings > General > Your apps > Web app, to get the config object below
+     5. Create ONE admin user under Authentication > Users (this is the only account that can see the admin panel) and paste its User UID below
+     6. Set the Firestore rules given in SETUP.md
+     See SETUP.md (packaged alongside this file) for the full walkthrough. ====== -->
+<script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#0c0c0b;--bg2:#17160f;--bg3:#1e1c15;--card:#17160f;--line:#322f26;--text:#f3efe4;--sub:#938c7c;--accent:#b5402f;--accent2:#d1a44f;--danger:#c0392b;--grass:#1e5631;--grass2:#2a7a43;--serif:'Fraunces',Georgia,serif;--sans:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f7f4ec;--bg2:#ffffff;--bg3:#efe9da;--card:#ffffff;--line:#ddd5c2;--text:#1c1a14;--sub:#6b6354}}
+:root[data-theme="light"]{--bg:#f7f4ec;--bg2:#ffffff;--bg3:#efe9da;--card:#ffffff;--line:#ddd5c2;--text:#1c1a14;--sub:#6b6354}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);overflow-x:hidden;letter-spacing:.1px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:50;background:var(--bg2)}
+#app{max-width:980px;margin:0 auto;padding:16px 14px 40px}
+h1,h2,h3{margin:0 0 8px;font-family:var(--serif)}
+h1{font-size:clamp(26px,4vw,34px);font-weight:600;line-height:1.08}
+h2{font-size:21px;font-weight:600}
+h3{font-size:13px;color:var(--sub);font-weight:600;font-family:var(--sans)}
+.sub{color:var(--sub);font-size:13px;margin-bottom:16px;line-height:1.5}
+.card{background:var(--bg2);border:1px solid var(--line);border-left:2px solid var(--accent);border-radius:3px;padding:20px 22px;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.grid{display:grid;gap:10px}
+.grid2{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.grid3{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:10px 18px;transition:.15s;font-weight:500}
+button:hover{border-color:var(--text)}
+button:disabled{opacity:.32;cursor:not-allowed}
+.btn-primary{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:600}
+.btn-primary:hover{filter:brightness(1.12);border-color:var(--text)}
+.btn-danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;border:1px solid var(--line);font-size:11px;color:var(--sub);font-family:var(--sans)}
+input,select{font:inherit;background:var(--bg3);color:var(--text);border:1px solid var(--line);border-radius:4px;padding:10px 11px;width:100%}
+label{font-size:12px;color:var(--sub);display:block;margin:10px 0 4px}
+.tile{border:1px solid var(--line);border-radius:4px;padding:12px;background:var(--bg3);cursor:pointer;text-align:center;position:relative;transition:.15s}
+.tile:hover{border-color:var(--sub)}
+.tile.sel{border-color:var(--accent);background:rgba(181,64,47,.08)}
+.tile.locked{opacity:.4;cursor:not-allowed}
+.tile .flag{font-size:28px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px}
+.coins{font-weight:600;color:var(--accent2);font-family:var(--serif)}
+.scorebar{display:flex;justify-content:space-between;align-items:center;background:var(--bg2);border-top:2px solid var(--accent);border-bottom:1px solid var(--line);padding:14px 18px;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+.scorebig{font-size:30px;font-weight:600;font-family:var(--serif)}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:40;padding:14px}
+.modal{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:20px;max-width:440px;width:100%;max-height:85vh;overflow:auto}
+.commentary{height:140px;overflow-y:auto;background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column-reverse}
+.commentary div{padding:4px 0;border-bottom:1px solid var(--line)}
+.ball-ev{font-weight:700;color:var(--accent)}
+.ground-wrap{display:flex;justify-content:center;margin:10px 0}
+svg{max-width:100%;touch-action:none}
+.err{color:var(--danger);font-size:13px;min-height:16px}
+.xi-count{position:sticky;bottom:10px;background:var(--bg2);border:1px solid var(--accent);border-radius:4px;padding:10px 14px;text-align:center;margin-top:10px;font-family:var(--serif)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--sub);font-weight:600}
+a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
+.hidden{display:none !important}
+.flexc{display:flex;align-items:center;gap:8px}
+.hero{padding:30px 0 10px;border-bottom:1px solid var(--line);margin-bottom:0}
+.hero-nav{display:flex;justify-content:space-between;align-items:center;margin-bottom:38px}
+.hero-logo{font-family:var(--serif);font-weight:600;font-size:17px;display:flex;align-items:center;gap:8px}
+.hero-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:28px;align-items:center}
+@media (max-width:680px){.hero-grid{grid-template-columns:1fr}}
+.hero h1{font-size:clamp(34px,6vw,54px);letter-spacing:-.5px}
+.hero .lede{font-size:15px;color:var(--sub);max-width:36ch;margin:14px 0 24px;line-height:1.6}
+.statrow{display:flex;gap:28px;margin-top:36px;padding-top:20px;border-top:1px solid var(--line);flex-wrap:wrap}
+.statrow .n{font-family:var(--serif);font-size:24px;font-weight:600}
+.statrow .l{font-size:11px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div id="app"><div class="card">Loading…</div></div>
+<script>
+// ---------- Data ----------
+const INTL = {
+ IND:{name:'India',flag:'🇮🇳',players:[['R Sharma',92,10],['S Gill',85,5],['V Kohli',93,8],['S Iyer',80,15],['K Rahul',84,12,1],['Hardik P',78,82],['R Jadeja',70,85],['A Patel',55,80],['J Bumrah',20,96],['M Siraj',22,88],['Kuldeep Y',25,87]]},
+ AUS:{name:'Australia',flag:'🇦🇺',players:[['T Head',88,20],['D Warner',87,8],['S Smith',89,12],['M Marsh',82,60],['G Maxwell',86,70],['M Labuschagne',80,30],['A Carey',75,5,1],['P Cummins',30,92],['M Starc',25,93],['A Zampa',28,88],['J Hazlewood',22,90]]},
+ ENG:{name:'England',flag:'🏴',players:[['J Buttler',90,5,1],['P Salt',83,0],['B Duckett',81,5],['H Brook',85,15],['J Root',87,25],['L Livingstone',78,65],['S Curran',72,80],['M Ali',68,75],['A Rashid',40,85],['J Archer',28,91],['M Wood',24,89]]},
+ PAK:{name:'Pakistan',flag:'🇵🇰',players:[['Babar Azam',91,5],['M Rizwan',87,0,1],['F Zaman',82,5],['M Hafeez',75,55],['Shadab Khan',68,82],['I Khan',70,78],['Asif Ali',74,10],['Shaheen Afridi',25,95],['H Rauf',22,90],['N Shah',20,86],['Usama Mir',24,83]]},
+ RSA:{name:'South Africa',flag:'🇿🇦',players:[['Q de Kock',88,5,1],['T Bavuma',80,10],['A Markram',84,40],['H Klaasen',86,10],['D Miller',83,15],['M Jansen',70,86],['K Maharaj',45,84],['A Nortje',24,92],['K Rabada',32,93],['L Ngidi',22,87],['T Shamsi',26,88]]},
+ NZ:{name:'New Zealand',flag:'🇳🇿',players:[['D Conway',85,10],['F Allen',80,15],['K Williamson',90,8],['D Mitchell',82,45],['G Phillips',75,60,1],['J Neesham',72,70],['M Santner',55,80],['T Boult',24,91],['T Southee',26,88],['L Ferguson',22,89],['I Sodhi',28,82]]},
+ SL:{name:'Sri Lanka',flag:'🇱🇰',players:[['P Nissanka',80,5],['K Mendis',82,10,1],['Kusal M',79,15],['C Asalanka',77,20],['D Shanaka',75,65],['W Hasaranga',65,86],['M Theekshana',40,85],['D Chameera',22,89],['M Pathirana',24,90],['D de Silva',70,35],['L Kumara',20,87]]},
+ WI:{name:'West Indies',flag:'🏏',players:[['B King',78,5],['J Charles',80,8],['N Pooran',85,10,1],['S Hope',82,15],['R Powell',80,20],['A Russell',78,75],['R Chase',60,70],['A Joseph',22,90],['O Thomas',24,88],['Akeal Hosein',45,83],['G Motie',40,80]]}
+};
+const IPL = {
+ CSK:{name:'Chennai Super Kings',flag:'💛',players:[['R Gaikwad',85,5],['D Conway',83,5],['R Ravindra',78,55],['A Rahane',77,5],['MS Dhoni',80,0,1],['S Dube',79,20],['R Jadeja',72,85],['M Pathirana',24,90],['D Chahar',40,86],['M Theekshana',42,84],['Maheesh T',35,82]]},
+ MI:{name:'Mumbai Indians',flag:'💙',players:[['R Rohit',90,8],['I Kishan',82,5,1],['S Yadav',86,10],['Tilak Varma',80,15],['T Hardik P',78,80],['N Wadhera',72,10],['Tim David',81,20],['J Bumrah',20,96],['Akash Madhwal',35,86],['P Chawla',40,80],['J Behrendorff',30,85]]},
+ RCB:{name:'Royal Challengers Bengaluru',flag:'❤️',players:[['V Kohli',93,8],['F du Plessis',86,5],['R Patidar',82,10],['C Green',78,70],['D Padikkal',75,5],['M Jansen',70,86],['D Hemp',68,20],['Yash Dayal',25,84],['M Siraj',22,88],['Karn Sharma',35,78],['A Sundar',55,70]]},
+ KKR:{name:'Kolkata Knight Riders',flag:'💜',players:[['S Iyer',85,15],['Q de Kock',87,5,1],['A Raghuvanshi',75,5],['R Tripathi',80,20],['A Russell',80,75],['V Shankar',70,55],['R Singh',72,65],['S Narine',65,88],['V Chakravarthy',30,90],['M Starc',25,93],['Harshit Rana',30,85]]},
+ GT:{name:'Gujarat Titans',flag:'🔵',players:[['Shubman Gill',87,5],['Sai Sudharsan',82,5],['D Miller',84,15],['R Tewatia',70,65],['V Shankar',70,55],['Rahul Tewatia',70,60],['Rashid Khan',55,92],['Mohit Sharma',30,84],['Kagiso Rabada',32,93],['Noor Ahmad',35,86],['J Little',28,83]]},
+ RR:{name:'Rajasthan Royals',flag:'💗',players:[['Y Jaiswal',88,10],['S Samson',85,8,1],['R Parag',78,30],['Dhruv Jurel',76,5],['Shimron Hetmyer',80,10],['R Ashwin',55,82],['Y Chahal',35,88],['T Boult',24,91],['Sandeep Sharma',30,83],['Avesh Khan',28,85],['K Jamieson',32,80]]},
+ LSG:{name:'Lucknow Super Giants',flag:'🟢',players:[['Q de Kock',87,5,1],['K Rahul',86,12],['N Pooran',85,10],['A Badoni',72,15],['M Marsh',82,60],['Krunal Pandya',68,78],['Ravi Bishnoi',35,86],['M Siraj',22,88],['Yash Thakur',28,83],['Mayank Yadav',22,90],['Avesh Khan',28,85]]},
+ SRH:{name:'Sunrisers Hyderabad',flag:'🟠',players:[['T Head',88,20],['A Markram',84,40],['H Klaasen',86,10,1],['N Reddy',70,55],['A Samad',75,10],['Shahbaz Ahmed',65,60],['Washington S',55,75],['P Cummins',30,92],['B Kumar',40,80],['M Mavi',28,82],['J Unadkat',35,78]]}
+};
+const CITIES = [
+ {n:'Chennai',dom:true},{n:'Mumbai',dom:true},{n:'Bangalore',dom:true},{n:'Delhi',dom:true},
+ {n:'Kolkata',dom:true},{n:'Hyderabad',dom:true},{n:'Ahmedabad',dom:true},{n:'Jaipur',dom:true},
+ {n:'Adelaide',dom:false},{n:'Melbourne',dom:false},{n:'Sydney',dom:false},{n:"London (Lord's)",dom:false},
+ {n:'Dubai',dom:false},{n:'Johannesburg',dom:false},{n:'Auckland',dom:false},{n:'Colombo',dom:false}
+];
+const WEATHERS = ['☀️ Clear & Sunny','⛅ Partly Cloudy','☁️ Overcast','🌦️ Light Rain Delay Possible','🥵 Hot & Humid'];
+const LOCKED_TEAMS = {RSA:1200,NZ:900,SL:900,WI:900,SRH:1200,LSG:1200,GT:1500,RR:1500};
+const LOCKED_CITIES = {'Adelaide':800,'Melbourne':800,'Sydney':1000,"London (Lord's)":2000,'Auckland':1500,'Colombo':1500};
+// ====== FIREBASE CONFIG \u2014 replace with your own project's values (see SETUP.md) ======
+const firebaseConfig = {
+ apiKey: "AIzaSyA-xy46e7tO-Mm54cCQckItG_eYR06jPHY",
+ authDomain: "captaincricket-2ae4e.firebaseapp.com",
+ projectId: "captaincricket-2ae4e",
+ storageBucket: "captaincricket-2ae4e.firebasestorage.app",
+ messagingSenderId: "573682988322",
+ appId: "1:573682988322:web:3f87172c200a6b19a0a17b"
+};
+const ADMIN_UID = "FRvaNPDhvAOOZ6Z9TSNVrzsDyO02"; // Authentication > Users > (your admin account) > User UID
+// A Firebase apiKey is NOT a secret \u2014 it's meant to be public in client code. Real security comes from
+// the Firestore rules in SETUP.md and from Firebase Authentication, not from hiding this object.
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const firestore = firebase.firestore();
+
+// ---------- State ----------
+let S = {screen:'landing', isGuest:false, email:null, uid:null, coins:0, unlockedTeams:['IND','AUS','ENG','PAK'], unlockedCities:CITIES.filter(c=>!LOCKED_CITIES[c.n]).map(c=>c.n),
+ city:null, weather:null, domestic:false, teamKey:null, format:'T20I', xi:[], fieldPositions:null, matchHistory:0};
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function defaultProfile(email){return {email,createdAt:Date.now(),coins:300,unlockedTeams:['IND','AUS','ENG','PAK'],unlockedCities:CITIES.filter(c=>!LOCKED_CITIES[c.n]).map(c=>c.n),matchHistory:0}}
+function applyProfile(uid,email,data){S.isGuest=false;S.uid=uid;S.email=email;S.coins=data.coins??300;S.unlockedTeams=data.unlockedTeams||['IND','AUS','ENG','PAK'];S.unlockedCities=data.unlockedCities||CITIES.filter(c=>!LOCKED_CITIES[c.n]).map(c=>c.n);S.matchHistory=data.matchHistory||0}
+
+// Restore a returning visitor's session automatically (Firebase keeps them signed in across reloads)
+auth.onAuthStateChanged(async (fbUser)=>{
+ if(fbUser && S.screen==='landing' && !S.isGuest){
+  try{
+   const snap=await firestore.collection('profiles').doc(fbUser.uid).get();
+   if(snap.exists){applyProfile(fbUser.uid,fbUser.email,snap.data());go('menu')}
+  }catch(e){/* ignore; user can log in manually */}
+ }
+});
+
+// ---------- Render root ----------
+function R(){const el=document.getElementById('app');el.innerHTML=TPL[S.screen]();POST[S.screen]&&POST[S.screen]()}
+const TPL={}, POST={};
+
+function heroPitchSVG(){
+ const pos=[[20,0.85],[340,0.85],[60,0.55],[300,0.55],[90,0.8],[270,0.8],[150,0.75],[210,0.75],[0,0.35]];
+ const cx=130,cy=130,R=118;
+ const dots=pos.map(([a,r])=>{const rad=a*Math.PI/180,x=cx+Math.sin(rad)*R*r,y=cy-Math.cos(rad)*R*r;return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="#4a90e2" stroke="#fff" stroke-width="1.2"/>`}).join('');
+ return `<svg viewBox="0 0 260 260" width="260" height="260" style="opacity:.92">
+  <circle cx="${cx}" cy="${cy}" r="${R+8}" fill="#1e5631"/>
+  <circle cx="${cx}" cy="${cy}" r="${R}" fill="#2a7a43" stroke="#e8f5e9" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="${cx-9}" y="${cy-34}" width="18" height="68" fill="#d9c08c" rx="2"/>
+  <circle cx="${cx}" cy="${cy-40}" r="7" fill="#ffb648" stroke="#fff" stroke-width="1.2"/>
+  <circle cx="${cx}" cy="${cy+40}" r="7" fill="#3dd68c" stroke="#fff" stroke-width="1.2"/>
+  ${dots}
+ </svg>`;
+}
+TPL.landing=()=>`
+<div class="hero">
+ <div class="hero-nav"><div class="hero-logo">🏏 Captain's Call</div><a class="link" onclick="go('admin')" style="font-size:11px;color:var(--sub)">Admin</a></div>
+ <div class="hero-grid">
+  <div>
+   <h1>Own the<br/>field.</h1>
+   <div class="lede">Pick a ground, choose a side, and captain every over — call the batting order, set the bowlers, and place every fielder by hand.</div>
+   <div class="row">
+    <button class="btn-primary" onclick="go('guest')">Play as Guest</button>
+    <button onclick="go('login')">Login</button>
+    <button onclick="go('register')">Register</button>
+   </div>
+   <div class="sub" style="margin-top:16px;margin-bottom:0">Guest play has no save or history — log in to keep coins, unlocks, and match history.</div>
+  </div>
+  <div class="ground-wrap">${heroPitchSVG()}</div>
+ </div>
+ <div class="statrow">
+  <div><div class="n">8</div><div class="l">International sides</div></div>
+  <div><div class="n">8</div><div class="l">IPL franchises</div></div>
+  <div><div class="n">16</div><div class="l">Grounds worldwide</div></div>
+  <div><div class="n">3</div><div class="l">Formats</div></div>
+ </div>
+</div>`;
+
+function go(s){S.screen=s;R()}
+
+TPL.guest=()=>{S.isGuest=true;S.email=null;S.coins=300;S.unlockedTeams=['IND','AUS','ENG','PAK'];S.unlockedCities=CITIES.filter(c=>!LOCKED_CITIES[c.n]).map(c=>c.n);S.screen='menu';return TPL.menu()};
+
+TPL.login=()=>`
+<div class="card" style="max-width:380px;margin:40px auto">
+ <h2>Login</h2>
+ <label>Email</label><input id="lemail" type="email" placeholder="you@email.com">
+ <label>Password</label><input id="lpass" type="password">
+ <div class="err" id="lerr"></div>
+ <div class="row" style="margin-top:12px"><button class="btn-primary" onclick="doLogin()">Login</button><button onclick="go('landing')">Back</button></div>
+</div>`;
+async function doLogin(){
+ const email=document.getElementById('lemail').value.trim().toLowerCase();
+ const pass=document.getElementById('lpass').value;
+ const errEl=document.getElementById('lerr');
+ if(!email||!pass){errEl.textContent='Enter email and password.';return}
+ errEl.textContent='Signing in\u2026';
+ try{
+  const cred=await auth.signInWithEmailAndPassword(email,pass);
+  let snap=await firestore.collection('profiles').doc(cred.user.uid).get();
+  if(!snap.exists){ // first login after being created some other way \u2014 seed a profile
+   await firestore.collection('profiles').doc(cred.user.uid).set(defaultProfile(email));
+   snap=await firestore.collection('profiles').doc(cred.user.uid).get();
+  }
+  applyProfile(cred.user.uid,email,snap.data());
+  go('menu');
+ }catch(e){errEl.textContent=friendlyAuthError(e)}
+}
+function friendlyAuthError(e){
+ const m={'auth/user-not-found':'No account found. Try Register.','auth/wrong-password':'Incorrect password.','auth/invalid-credential':'Incorrect email or password.','auth/email-already-in-use':'Account already exists \u2014 try Login.','auth/weak-password':'Password must be at least 6 characters.','auth/invalid-email':'Enter a valid email address.'};
+ return m[e.code]||('Something went wrong: '+e.message);
+}
+
+TPL.register=()=>`
+<div class="card" style="max-width:380px;margin:40px auto">
+ <h2>Register</h2>
+ <label>Email</label><input id="remail" type="email" placeholder="you@email.com">
+ <label>Password (min 6 chars)</label><input id="rpass" type="password">
+ <div class="err" id="rerr"></div>
+ <div class="row" style="margin-top:12px"><button class="btn-primary" onclick="doRegister()">Create Account</button><button onclick="go('landing')">Back</button></div>
+</div>`;
+async function doRegister(){
+ const email=document.getElementById('remail').value.trim().toLowerCase();
+ const pass=document.getElementById('rpass').value;
+ const errEl=document.getElementById('rerr');
+ if(!email.includes('@')||pass.length<6){errEl.textContent='Valid email + 6+ char password required.';return}
+ errEl.textContent='Creating account\u2026';
+ try{
+  const cred=await auth.createUserWithEmailAndPassword(email,pass);
+  await firestore.collection('profiles').doc(cred.user.uid).set(defaultProfile(email));
+  applyProfile(cred.user.uid,email,{coins:300,unlockedTeams:['IND','AUS','ENG','PAK'],unlockedCities:S.unlockedCities,matchHistory:0});
+  go('menu');
+ }catch(e){errEl.textContent=friendlyAuthError(e)}
+}
+
+TPL.admin=()=>`
+<div class="card" style="max-width:420px;margin:40px auto">
+ <h2>Admin Login</h2>
+ <div class="sub">Sign in with the one Firebase account you designated as admin (see SETUP.md). This is a real account login, not a hardcoded password \u2014 nothing granting admin access is stored in this page's source.</div>
+ <label>Admin Email</label><input id="aemail" type="email">
+ <label>Admin Password</label><input id="apw" type="password">
+ <div class="err" id="aerr"></div>
+ <div class="row" style="margin-top:12px"><button class="btn-primary" onclick="doAdmin()">Enter</button><button onclick="go('landing')">Back</button></div>
+</div>`;
+async function doAdmin(){
+ const email=document.getElementById('aemail').value.trim().toLowerCase(), pw=document.getElementById('apw').value;
+ const errEl=document.getElementById('aerr');
+ errEl.textContent='Checking\u2026';
+ try{
+  const cred=await auth.signInWithEmailAndPassword(email,pw);
+  if(cred.user.uid!==ADMIN_UID){await auth.signOut();errEl.textContent='This account is not the designated admin account.';return}
+  go('adminpanel');
+ }catch(e){errEl.textContent=friendlyAuthError(e)}
+}
+TPL.adminpanel=()=>`<div class="card"><h2>Admin Panel</h2><div class="sub">Passwords are handled entirely by Firebase Authentication and are never visible to this app or to you \u2014 not even hashed. Only account emails, signup dates, coins, and match counts are readable here.</div><div id="apanelbody">Loading users\u2026</div></div><button onclick="auth.signOut();go('landing')">Log out of admin</button>`;
+POST.adminpanel=async()=>{
+ const body=document.getElementById('apanelbody');
+ try{
+  const q=await firestore.collection('profiles').get();
+  const rows=q.docs.map(d=>d.data());
+  body.innerHTML=`<p><b>${rows.length}</b> registered account(s).</p>
+  <table><tr><th>Email</th><th>Registered</th><th>Coins</th><th>Matches</th></tr>
+  ${rows.map(r=>`<tr><td>${esc(r.email)}</td><td>${new Date(r.createdAt).toLocaleDateString()}</td><td>${r.coins??0}</td><td>${r.matchHistory??0}</td></tr>`).join('')}
+  </table>`;
+ }catch(e){body.innerHTML='Could not load (check that ADMIN_UID matches your signed-in account and that Firestore rules are set as in SETUP.md): '+esc(e.message)}
+};
+
+// ---------- Main Menu ----------
+TPL.menu=()=>`
+<div class="topbar">
+ <div><h1 style="margin:0">🏏 Captain's Call</h1><div class="sub" style="margin:0">${S.isGuest?'Guest mode (no save)':esc(S.email)}</div></div>
+ <div class="flexc"><span class="coins">🪙 ${S.coins}</span><button onclick="exitToLanding()">Exit</button></div>
+</div>
+<div class="card">
+ <h3>1. WEATHER</h3>
+ <div class="sub">Pick a city first to see its forecast for today's match.</div>
+ <label>City</label>
+ <select id="citySel" onchange="pickCity(this.value)">
+  <option value="">Select a city…</option>
+  ${CITIES.map(c=>`<option value="${c.n}" ${S.city===c.n?'selected':''} ${!S.unlockedCities.includes(c.n)?'disabled':''}>${c.n}${!S.unlockedCities.includes(c.n)?' 🔒'+LOCKED_CITIES[c.n]+'c':''}</option>`).join('')}
+ </select>
+ <div id="weatherOut" style="margin-top:8px"></div>
+</div>
+<div class="card">
+ <h3>2. TEAM</h3>
+ <div class="row" style="margin-bottom:10px">
+  <button class="${!S.domestic?'btn-primary':''}" onclick="setDomestic(false)">International</button>
+  <button class="${S.domestic?'btn-primary':''}" onclick="setDomestic(true)">Domestic (IPL)</button>
+ </div>
+ <div class="grid grid3" id="teamGrid"></div>
+</div>
+<div class="card">
+ <h3>3. FORMAT</h3>
+ <div class="row">
+  <button id="fmt_T20I" onclick="setFormat('T20I')">T20I</button>
+  <button id="fmt_ODI" onclick="setFormat('ODI')">ODI</button>
+  <button id="fmt_TEST" onclick="setFormat('TEST')">Test</button>
+ </div>
+ <div class="sub" style="margin-top:6px">Domestic (IPL) matches are always T20.</div>
+</div>
+<div style="text-align:center;margin-top:10px">
+ <button class="btn-primary" id="continueBtn" style="padding:12px 28px" ${(!S.city||!S.teamKey)?'disabled':''} onclick="go('xi')">Continue to Playing XI →</button>
+</div>`;
+function refreshContinueBtn(){const b=document.getElementById('continueBtn');if(b)b.disabled=!(S.city&&S.teamKey)}
+function pickCity(v){S.city=v;const w=WEATHERS[Math.abs(hashStr(v))%WEATHERS.length];S.weather=w;document.getElementById('weatherOut').innerHTML=v?`<span class="pill">📍 ${esc(v)}</span> <span class="pill">${esc(w)}</span>`:'';refreshContinueBtn()}
+function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h}
+function setDomestic(d){S.domestic=d;S.teamKey=null;if(d)S.format='T20I';renderTeamGrid();refreshContinueBtn()}
+function setFormat(f){if(S.domestic)return;S.format=f;renderTeamGrid(true)}
+function pickTeam(k){S.teamKey=k;renderTeamGrid();refreshContinueBtn()}
+function renderTeamGrid(skipBtns){
+ const pool=S.domestic?IPL:INTL;
+ const unlocked=S.unlockedTeams;
+ document.getElementById('teamGrid').innerHTML=Object.entries(pool).map(([k,t])=>{
+  const locked=!unlocked.includes(k)&&LOCKED_TEAMS[k];
+  return `<div class="tile ${S.teamKey===k?'sel':''} ${locked?'locked':''}" onclick="${locked?`tryUnlockTeam('${k}')`:`pickTeam('${k}')`}">
+   <div class="flag">${t.flag}</div><div style="font-size:12px;margin-top:4px">${t.name}</div>
+   ${locked?`<div class="pill" style="margin-top:4px">🔒 ${LOCKED_TEAMS[k]}c</div>`:''}</div>`
+ }).join('');
+ ['T20I','ODI','TEST'].forEach(f=>{const b=document.getElementById('fmt_'+f);if(b){b.className=S.format===f?'btn-primary':'';b.disabled=S.domestic}});
+}
+function tryUnlockTeam(k){
+ const cost=LOCKED_TEAMS[k];
+ if(S.coins<cost){alert('Not enough coins. Need '+cost+', you have '+S.coins+'.');return}
+ if(!confirm('Unlock this team for '+cost+' coins?'))return;
+ S.coins-=cost;S.unlockedTeams=[...S.unlockedTeams,k];saveProfile();renderTeamGrid();
+ const el=document.querySelector('.coins');if(el)el.textContent='🪙 '+S.coins;
+}
+POST.menu=()=>{renderTeamGrid();if(S.city)pickCity(S.city)};
+
+// ---------- XI Selection ----------
+TPL.xi=()=>{
+ const pool=S.domestic?IPL:INTL; const t=pool[S.teamKey];
+ return `<div class="topbar"><h2>Select Playing XI — ${t.flag} ${t.name} (${S.format})</h2><button onclick="go('menu')">← Back</button></div>
+ <div class="card">
+  <div class="sub">Tap 11 players. (★ = wicketkeeper, BAT = batting rating, BWL = bowling rating)</div>
+  <div class="grid grid2" id="xiGrid">
+   ${t.players.map((p,i)=>`<div class="tile ${S.xi.includes(i)?'sel':''}" onclick="toggleXI(${i})">
+    <div style="font-weight:700">${esc(p[0])}${p[3]?' ★':''}</div>
+    <div class="sub">BAT ${p[1]} · BWL ${p[2]}</div></div>`).join('')}
+  </div>
+  <div class="xi-count">${S.xi.length}/11 selected ${S.xi.length===11?' ✅':''}</div>
+ </div>
+ <div style="text-align:center"><button class="btn-primary" style="padding:12px 28px" ${S.xi.length!==11?'disabled':''} onclick="startMatch()">Start Match →</button></div>`;
+};
+function toggleXI(i){
+ if(S.xi.includes(i)){S.xi=S.xi.filter(x=>x!==i)}
+ else{if(S.xi.length>=11){alert('You already picked 11.');return}S.xi=[...S.xi,i]}
+ R();
+}
+
+async function saveProfile(){
+ if(S.isGuest||!S.uid)return;
+ try{await firestore.collection('profiles').doc(S.uid).update({coins:S.coins,unlockedTeams:S.unlockedTeams,unlockedCities:S.unlockedCities,matchHistory:S.matchHistory})}catch(e){}
+}
+function exitToLanding(){if(!S.isGuest&&S.uid)auth.signOut();S.isGuest=false;S.uid=null;S.email=null;go('landing')}
+
+// ---------- Match Engine ----------
+let M=null; // match state
+function startMatch(){
+ const pool=S.domestic?IPL:INTL;
+ const userTeam={key:S.teamKey,...pool[S.teamKey],xi:S.xi.map(i=>({name:pool[S.teamKey].players[i][0],bat:pool[S.teamKey].players[i][1],bowl:pool[S.teamKey].players[i][2],out:false,overs:0,wkt:pool[S.teamKey].players[i][3]||0}))};
+ const oppKeys=Object.keys(pool).filter(k=>k!==S.teamKey);
+ const oppKey=oppKeys[Math.floor(Math.random()*oppKeys.length)];
+ const oppTeam={key:oppKey,...pool[oppKey],xi:pool[oppKey].players.slice(0,11).map(p=>({name:p[0],bat:p[1],bowl:p[2],out:false,overs:0,wkt:p[3]||0}))};
+ const oversMax=S.format==='TEST'?90:(S.format==='ODI'?50:20);
+ const bowlerCap=S.format==='TEST'?1e9:Math.ceil(oversMax/5);
+ M={user:userTeam,opp:oppTeam,oversMax,bowlerCap,toss:null,userBatsFirst:null,innings:1,
+  battingTeam:null,bowlingTeam:null,score:0,wkts:0,ball:0,over:0,striker:0,nonStriker:1,nextBatIdx:2,
+  battingOrderUser:[],target:null,log:[],fieldAgg:'balanced',fielderPos:null,currentBowlerIdx:null,ballsThisOver:0,done:false};
+ S.screen='toss';R();
+}
+TPL.toss=()=>`<div class="card" style="text-align:center;max-width:420px;margin:40px auto">
+ <h2>🪙 Toss Time</h2><div class="sub">${esc(M.user.name)} vs ${esc(M.opp.name)} · ${esc(S.city)} · ${esc(S.weather)}</div>
+ <p>Call it in the air:</p>
+ <div class="row" style="justify-content:center"><button class="btn-primary" onclick="callToss('H')">Heads</button><button class="btn-primary" onclick="callToss('T')">Tails</button></div>
+</div>`;
+function callToss(call){
+ const result=Math.random()<0.5?'H':'T';
+ const won=call===result;
+ M.toss={won};
+ if(won){
+  M.screen='decide';
+ } else {
+  M.userBatsFirst=Math.random()<0.5;
+  proceedPostToss();
+ }
+ R2();
+}
+function R2(){ // custom render for toss flow
+ if(M.toss.won && M.userBatsFirst===null && !M.decided){
+  document.getElementById('app').innerHTML=`<div class="card" style="text-align:center;max-width:420px;margin:40px auto">
+   <h2>🎉 You won the toss!</h2><p>What will you do?</p>
+   <div class="row" style="justify-content:center"><button class="btn-primary" onclick="decide(true)">Bat First</button><button class="btn-primary" onclick="decide(false)">Bowl First</button></div>
+  </div>`;
+ } else {
+  proceedPostToss();
+ }
+}
+function decide(bat){M.userBatsFirst=bat;M.decided=true;proceedPostToss()}
+function proceedPostToss(){
+ M.battingTeam=M.userBatsFirst?'user':'opp';
+ M.bowlingTeam=M.userBatsFirst?'opp':'user';
+ M.innings=1;
+ S.screen='match';
+ setupInningsStart();
+ R();
+}
+function setupInningsStart(){
+ M.score=0;M.wkts=0;M.ball=0;M.over=0;M.ballsThisOver=0;M.log=[];M.done=false;M.currentBowlerIdx=null;
+ const bt=M[M.battingTeam];bt.xi.forEach(p=>{p.out=false});
+ const bw=M[M.bowlingTeam];bw.xi.forEach(p=>{p.overs=0});
+ M.striker=0;M.nonStriker=1;M.nextBatIdx=2;
+ M.fielderPos=defaultField();
+ if(M.battingTeam==='opp'){ // AI bats; user must pick bowler each over
+  log('Innings '+M.innings+': '+esc(M.opp.name)+' come out to bat.');
+ } else {
+  log('Innings '+M.innings+': '+esc(M.user.name)+' come out to bat.');
+ }
+}
+function defaultField(){
+ // 9 fielders ONLY — bowler and keeper are fixed and drawn separately (fielding side = 9 + bowler + keeper = 11 total)
+ const base=[[20,0.9],[340,0.9],[60,0.6],[300,0.6],[90,0.85],[270,0.85],[120,0.55],[240,0.55],[150,0.8]];
+ const names=['Fine Leg','Third Man','Mid-wicket','Cover','Deep Square Leg','Deep Point','Mid-on','Mid-off','Slip'];
+ return base.map(([a,r],i)=>({a,r,role:names[i]}));
+}
+function log(s){M.log.unshift(s);if(M.log.length>60)M.log.pop()}
+
+TPL.match=()=>{
+ const bt=M[M.battingTeam], bw=M[M.bowlingTeam];
+ const userIsBatting=M.battingTeam==='user';
+ return `<div class="scorebar">
+  <div><div class="scorebig">${M.score}/${M.wkts}</div><div class="sub">Overs ${M.over}.${M.ballsThisOver} / ${M.oversMax}${M.target?' · Target '+M.target:''}</div></div>
+  <div class="sub" style="text-align:right">${esc(S.city)}<br>${esc(S.weather)}</div>
+ </div>
+ <div class="card">
+  <div class="sub">${esc(bt.name)} batting vs ${esc(bw.name)} bowling · Innings ${M.innings}</div>
+  <div class="commentary" id="commentary">${M.log.map(l=>`<div>${l}</div>`).join('')}</div>
+ </div>
+ <div class="ground-wrap">${groundSVG()}</div>
+ <div class="card" id="controlPanel">${controlPanelHTML(userIsBatting)}</div>`;
+};
+function controlPanelHTML(userIsBatting){
+ if(M.done)return `<div style="text-align:center"><h2>Match Complete</h2><button class="btn-primary" onclick="finishMatch()">See Result →</button></div>`;
+ if(!userIsBatting){
+  // user is bowling team: need bowler selection at over start, field always adjustable
+  if(M.currentBowlerIdx===null){
+   const bw=M[M.bowlingTeam];
+   return `<h3>Choose this over's bowler</h3><div class="grid grid3">${bw.xi.map((p,i)=>{
+    const disabled=p.overs>=M.bowlerCap||i===M.lastBowler;
+    return `<div class="tile ${disabled?'locked':''}" onclick="${disabled?'':'pickBowler('+i+')'}"><div style="font-weight:700">${esc(p.name)}</div><div class="sub">BWL ${p.bowl} · ${p.overs}/${M.bowlerCap} overs</div></div>`
+   }).join('')}</div><div class="sub" style="margin-top:8px">Drag fielders on the ground above to set your field before the over.</div>
+   <div class="row" style="margin-top:6px"><button onclick="setAgg('defensive')" class="${M.fieldAgg==='defensive'?'btn-primary':''}">Defensive</button><button onclick="setAgg('balanced')" class="${M.fieldAgg==='balanced'?'btn-primary':''}">Balanced</button><button onclick="setAgg('attacking')" class="${M.fieldAgg==='attacking'?'btn-primary':''}">Attacking</button></div>`;
+  }
+  return `<div class="sub">Over in progress — bowler: ${esc(M[M.bowlingTeam].xi[M.currentBowlerIdx].name)}</div><button class="btn-primary" onclick="simulateBall()">Bowl Next Ball ▶</button>`;
+ } else {
+  // user team batting: show opponent bowling info, and if a wicket is pending, ask who's next
+  const oppBowlers=M[M.bowlingTeam].xi;
+  const info=oppBowlers.map(p=>`<span class="pill">${esc(p.name)}: ${p.overs}/${M.bowlerCap} ov used · BWL ${p.bowl}</span>`).join(' ');
+  if(M.awaitingBatsman){
+   const bt=M[M.battingTeam];
+   const avail=bt.xi.map((p,i)=>({p,i})).filter(o=>!o.p.out && o.i!==M.striker && o.i!==M.nonStriker);
+   return `<h3>Wicket! Send in your next batsman</h3><div class="sub">Opponent bowlers: ${info}</div>
+   <div class="grid grid3">${avail.map(o=>`<div class="tile" onclick="sendBatsman(${o.i})"><div style="font-weight:700">${esc(o.p.name)}</div><div class="sub">BAT ${o.p.bat}</div></div>`).join('')}</div>`;
+  }
+  return `<div class="sub" style="margin-bottom:8px">Opponent bowlers: ${info}</div><button class="btn-primary" onclick="simulateBall()">Play Next Ball ▶</button>`;
+ }
+}
+function setAgg(a){M.fieldAgg=a;document.getElementById('controlPanel').innerHTML=controlPanelHTML(false)}
+function pickBowler(i){M.currentBowlerIdx=i;M.ballsThisOver=0;document.getElementById('controlPanel').innerHTML=controlPanelHTML(false)}
+function sendBatsman(i){
+ if(M.striker===null)M.striker=i; else M.nonStriker=i;
+ M.awaitingBatsman=false;
+ document.getElementById('controlPanel').innerHTML=controlPanelHTML(true);
+}
+
+// ---- Ground SVG: 9 draggable fielders + fixed bowler + fixed keeper = 11 total fielding side ----
+function fielderCircle(f,i){
+ const cx=160,cy=160,R=140;
+ const rad=f.a*Math.PI/180; const x=cx+Math.sin(rad)*R*f.r; const y=cy-Math.cos(rad)*R*f.r;
+ return `<circle class="fielder" data-i="${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="9" fill="#4a90e2" stroke="#fff" stroke-width="1.5" style="cursor:grab"/>`;
+}
+function groundSVG(){
+ const W=320,H=320,cx=160,cy=160;
+ const pts=M.fielderPos.map((f,i)=>fielderCircle(f,i)).join('');
+ return `<svg viewBox="0 0 ${W} ${H}" width="320" height="320">
+  <circle cx="${cx}" cy="${cy}" r="148" fill="#1e5631"/>
+  <circle cx="${cx}" cy="${cy}" r="140" fill="#2a7a43" stroke="#e8f5e9" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="${cx-10}" y="${cy-40}" width="20" height="80" fill="#d9c08c" rx="2"/>
+  <circle cx="${cx}" cy="${cy-46}" r="9" fill="#ffb648" stroke="#fff" stroke-width="1.5"/>
+  <text x="${cx}" y="${cy-60}" fill="#eaf1ff" font-size="9" text-anchor="middle">Bowler</text>
+  <circle cx="${cx}" cy="${cy+46}" r="9" fill="#3dd68c" stroke="#fff" stroke-width="1.5"/>
+  <text x="${cx}" y="${cy+60}" fill="#eaf1ff" font-size="9" text-anchor="middle">Keeper</text>
+  <g id="fielderLayer">${pts}</g>
+ </svg>`;
+}
+POST.match=()=>{wireDrag();}
+function wireDrag(){
+ const svg=document.querySelector('#controlPanel') ? document.querySelector('svg') : null;
+ if(!svg)return;
+ let dragging=null;
+ svg.addEventListener('pointerdown',e=>{
+  if(e.target.classList.contains('fielder')){dragging=parseInt(e.target.dataset.i);e.target.setPointerCapture(e.pointerId)}
+ });
+ svg.addEventListener('pointermove',e=>{
+  if(dragging===null)return;
+  const rect=svg.getBoundingClientRect();
+  const x=(e.clientX-rect.left)/rect.width*320, y=(e.clientY-rect.top)/rect.height*320;
+  const cx=160,cy=160,R=140;
+  const dx=x-cx,dy=y-cy; let r=Math.min(1,Math.sqrt(dx*dx+dy*dy)/R); let a=Math.atan2(dx,-dy)*180/Math.PI; if(a<0)a+=360;
+  M.fielderPos[dragging].a=a; M.fielderPos[dragging].r=r;
+  const layer=document.getElementById('fielderLayer');
+  if(layer)layer.innerHTML=M.fielderPos.map((f,i)=>fielderCircle(f,i)).join('');
+ });
+ window.addEventListener('pointerup',()=>{dragging=null});
+}
+
+// ---- Ball simulation ----
+function nearestFielderFactor(shotAngle,power){
+ // power 0-1 maps to radius the ball travels; find closest fielder near that radius/angle
+ let best=1; // 1 = fielder has no influence by default
+ M.fielderPos.forEach((f,i)=>{
+  let da=Math.abs(((f.a-shotAngle+540)%360)-180);
+  let dr=Math.abs(f.r-power);
+  let dist=Math.sqrt((da/40)**2+(dr/0.5)**2);
+  if(dist<best)best=dist;
+ });
+ return Math.max(0,Math.min(1,best)); // lower = fielder very close
+}
+function simulateBall(){
+ if(M.done)return;
+ const batTeam=M[M.battingTeam], bowlTeam=M[M.bowlingTeam];
+ if(M.awaitingBatsman)return;
+ const bowlerIdxField = M.battingTeam==='user' ? 'currentBowlerIdxOpp' : 'currentBowlerIdx';
+ let bowlerIdx;
+ if(M.battingTeam==='user'){ // opponent AI bowls+chooses bowler itself
+  if(M.ballsThisOver===0 || M.aiBowlerIdx===undefined || M.aiBowlerIdx===null){
+   const cands=bowlTeam.xi.map((p,i)=>({p,i})).filter(o=>o.p.overs<M.bowlerCap && o.i!==M.lastBowlerAI);
+   const pick=cands.sort((a,b)=>b.p.bowl-a.p.bowl)[Math.floor(Math.random()*Math.min(3,cands.length))]||cands[0];
+   M.aiBowlerIdx=pick.i; M.currentBowlerIdx=pick.i;
+  }
+  bowlerIdx=M.aiBowlerIdx;
+ } else {
+  bowlerIdx=M.currentBowlerIdx;
+ }
+ const bowler=bowlTeam.xi[bowlerIdx];
+ const striker=batTeam.xi[M.striker];
+ const aggMult = M.battingTeam===S_bowlingIsUser()? (M.fieldAgg==='attacking'?1.15:(M.fieldAgg==='defensive'?0.85:1)) : 1;
+ // base outcome probabilities influenced by bat vs bowl skill
+ const skillDiff=(striker.bat-bowler.bowl)/100;
+ const shotAngle=Math.random()*360;
+ const power=Math.max(0,Math.min(1, 0.3+Math.random()*0.7+skillDiff*0.2));
+ const fielderCloseness=nearestFielderFactor(shotAngle,power); // 0 close .. 1 far
+ let wicketChance=0.055 - skillDiff*0.03 + (1-fielderCloseness)*0.035;
+ wicketChance=Math.max(0.01,Math.min(0.22,wicketChance));
+ let r=Math.random();
+ let runs=0,wicket=false,text='';
+ if(r<wicketChance){
+  wicket=true;
+ } else {
+  // runs based on power & fielder closeness
+  let boundary=power>0.75 && fielderCloseness>0.5 && Math.random()<0.45+skillDiff*0.2;
+  let four=boundary && power<0.9;
+  let six=boundary && power>=0.9;
+  if(six)runs=6; else if(four)runs=4;
+  else {
+   const dot=fielderCloseness<0.25 && Math.random()<0.55;
+   runs = dot?0:(Math.random()<0.65?1:(Math.random()<0.7?2:3));
+  }
+ }
+ M.ball++; M.ballsThisOver++;
+ bowler.overs = bowler.overs + (M.ballsThisOver>=6?0:0);
+ if(wicket){
+  striker.out=true; M.wkts++;
+  log('<span class="ball-ev">OUT!</span> '+esc(striker.name)+' falls to '+esc(bowler.name)+'.');
+  if(M.battingTeam==='user'){ M.awaitingBatsman=true; M.striker=null; }
+  else { const nxt=M.nextBatIdx; if(nxt<11){M.striker=M.nextBatIdx;M.nextBatIdx++;}else{M.striker=null;} }
+ } else {
+  M.score+=runs;
+  log((runs===4?'<span class="ball-ev">FOUR!</span> ':(runs===6?'<span class="ball-ev">SIX!</span> ':''))+esc(striker.name)+' off '+esc(bowler.name)+': '+runs+' run'+(runs===1?'':'s')+'.');
+  if(runs%2===1){const t=M.striker;M.striker=M.nonStriker;M.nonStriker=t;}
+ }
+ checkOverEnd(bowler);
+ checkInningsEnd();
+ if(!M.done)R(); else {R();}
+}
+function S_bowlingIsUser(){return M.bowlingTeam==='user'}
+function checkOverEnd(bowler){
+ if(M.ballsThisOver>=6){
+  M.over++; M.ballsThisOver=0;
+  bowler.overs++;
+  const t=M.striker;M.striker=M.nonStriker;M.nonStriker=t;
+  if(M.battingTeam==='user'){M.lastBowlerAI=M.aiBowlerIdx;M.aiBowlerIdx=null;}
+  else {M.lastBowler=M.currentBowlerIdx;M.currentBowlerIdx=null;}
+  log('--- End of over '+M.over+': '+M.score+'/'+M.wkts+' ---');
+ }
+}
+function checkInningsEnd(){
+ const allOut = M.wkts>=10;
+ const oversDone = M.over>=M.oversMax;
+ const chaseDone = M.target!==null && M.score>=M.target;
+ if(allOut||oversDone||chaseDone){
+  if(M.battingTeam==='user'){M.userFinalScore=M.score;M.userFinalWkts=M.wkts}
+  else {M.oppFinalScore=M.score;M.oppFinalWkts=M.wkts}
+  if(M.innings===1 && S.format!=='TEST'){
+   M.target=M.score+1;
+   M.innings=2;
+   const tmp=M.battingTeam; M.battingTeam=M.bowlingTeam; M.bowlingTeam=tmp;
+   setupInningsStart();
+   log('Innings break. Target: '+M.target);
+  } else {
+   M.done=true;
+  }
+ }
+}
+function finishMatch(){
+ S.screen='result'; R();
+}
+TPL.result=()=>{
+ const win = (M.userFinalScore??0) > (M.oppFinalScore??0);
+ const tie = (M.userFinalScore??0) === (M.oppFinalScore??0);
+ const coinsWon = win? (S.format==='TEST'?400:(S.format==='ODI'?250:150)) : (tie?80:40);
+ if(!M.resultApplied){S.coins+=coinsWon;S.matchHistory++;M.resultApplied=true;saveProfile();}
+ return `<div class="card" style="text-align:center;max-width:460px;margin:40px auto">
+  <h1>${win?'🏆 Match Won!':(tie?'🤝 Match Tied!':'Match Lost')}</h1>
+  <div class="sub">${esc(M.user.name)} vs ${esc(M.opp.name)} at ${esc(S.city)}</div>
+  <p style="font-size:18px">${esc(M.user.name)}: ${M.userFinalScore??0}/${M.userFinalWkts??0} &nbsp;|&nbsp; ${esc(M.opp.name)}: ${M.oppFinalScore??0}/${M.oppFinalWkts??0}</p>
+  <div class="pill" style="font-size:14px;margin:10px 0">🪙 +${coinsWon} coins earned</div>
+  <div class="row" style="justify-content:center;margin-top:14px">
+   <button class="btn-primary" onclick="go('menu')">Play Another Match</button>
+   <button onclick="exitToLanding()">Exit</button>
+  </div>
+ </div>`;
+};
+
+// ---------- Boot ----------
+R();
+</script>
+</body>
+</html>
